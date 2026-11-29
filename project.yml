@@ -1,0 +1,19 @@
+name: KenDyCinema
+options:
+  deploymentTarget:
+    iOS: '17.0'
+targets:
+  KenDyCinema:
+    type: application
+    platform: iOS
+    sources: [Cinema]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kendy.cinema
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: KenDy Cinema
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        TARGETED_DEVICE_FAMILY: '1,2'
+        SWIFT_VERSION: '5.0'
+        MARKETING_VERSION: 1.1
+        CURRENT_PROJECT_VERSION: 2
