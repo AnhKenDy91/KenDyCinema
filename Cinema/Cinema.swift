@@ -88,10 +88,11 @@ struct Home: View {
     var filtered: [Film] { library.films.filter { (tab != 1 || library.favorites.contains($0.id)) && (tab != 3 || library.history[$0.id] != nil) && (search.isEmpty || $0.title.localizedCaseInsensitiveContains(search)) } }
     var body: some View {
         TabView(selection:$tab) {
-            catalog.tabItem { Label("Khám phá",systemImage:"play.rectangle.fill") }.tag(0)
+            ModernCinema().tabItem { Label("Khám phá",systemImage:"play.rectangle.fill") }.tag(0)
+            catalog.tabItem { Label("Phim mở",systemImage:"film") }.tag(4)
             catalog.tabItem { Label("Yêu thích",systemImage:"heart.fill") }.tag(1)
             catalog.tabItem { Label("Đang xem",systemImage:"clock") }.tag(3)
-            NavigationStack { Form { Section("Nguồn phim") { Link("Internet Archive",destination:URL(string:"https://archive.org/details/feature_films")!); Link("WikiFlix – Kho phim đầy đủ",destination:URL(string:"https://wikiflix.toolforge.org/")!); Link("Wikimedia Commons",destination:URL(string:"https://commons.wikimedia.org/")!) }; Section("Ứng dụng") { Text("KenDy Cinema 1.2 • Không phải dịch vụ Netflix. Chỉ sử dụng nguồn được cấp phép.") } }.navigationTitle("Cài đặt") }.tabItem { Label("Thông tin",systemImage:"gearshape") }.tag(2)
+            NavigationStack { Form { Section("Nguồn phim") { Link("Internet Archive",destination:URL(string:"https://archive.org/details/feature_films")!); Link("WikiFlix – Kho phim đầy đủ",destination:URL(string:"https://wikiflix.toolforge.org/")!); Link("Wikimedia Commons",destination:URL(string:"https://commons.wikimedia.org/")!) }; Section("Ứng dụng") { Text("KenDy Cinema 2.0 • Không phải dịch vụ Netflix. Chỉ sử dụng nguồn được cấp phép.") } }.navigationTitle("Cài đặt") }.tabItem { Label("Thông tin",systemImage:"gearshape") }.tag(2)
         }.tint(.orange).task { await library.load() }.sheet(item:$selected) { FilmDetail(film:$0) }
     }
     var catalog: some View {
@@ -138,5 +139,58 @@ struct FilmDetail: View {
                 Link("Mở nguồn video",destination:film.video)
             }.padding() }.toolbar { ToolbarItem(placement:.topBarTrailing) { Button("Đóng") { dismiss() } } }.onReceive(ticker) { _ in if let p = player { if p.currentItem?.status == .failed { playbackError = true }; if p.currentTime().seconds > 0 { library.save(film.id,p.currentTime().seconds) } } }.onDisappear { if let p = player, p.currentTime().seconds > 0 { library.save(film.id,p.currentTime().seconds) }; player?.pause() }
         }
+    }
+}
+
+struct ModernCinema: View {
+    @State private var query = ""
+    @State private var region = "Châu Á"
+    struct Source: Identifiable {
+        let name: String
+        let detail: String
+        let address: String
+        let symbol: String
+        let asian: Bool
+        var id: String { name }
+    }
+    private let sources = [
+        Source(name:"iQIYI Movie Vietnam",detail:"Phim lẻ và võ thuật • Kênh chính thức",address:"https://www.youtube.com/channel/UCWOuIqENJv8lfIdgYixTU0A",symbol:"film",asian:true),
+        Source(name:"iQIYI Vietnam",detail:"Phim bộ Trung Quốc • Kênh chính thức",address:"https://www.youtube.com/channel/UCcgBweYEv_Wc_fFoQwoS7_g",symbol:"tv",asian:true),
+        Source(name:"WeTV",detail:"Phim châu Á • Có nội dung miễn phí",address:"https://wetv.vip/",symbol:"play.tv",asian:true),
+        Source(name:"Viki",detail:"Phim Hàn, Trung, Nhật • Tùy khu vực",address:"https://www.viki.com/",symbol:"globe.asia.australia",asian:true),
+        Source(name:"Filmzie",detail:"Phim độc lập • Có quảng cáo",address:"https://filmzie.com/",symbol:"film.stack",asian:false),
+        Source(name:"Plex",detail:"Phim và truyền hình • Tùy khu vực",address:"https://watch.plex.tv/",symbol:"play.rectangle",asian:false),
+        Source(name:"JustWatch Slovakia",detail:"Tìm nơi xem phim tại Slovakia",address:"https://www.justwatch.com/sk",symbol:"magnifyingglass",asian:false)
+    ]
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment:.leading,spacing:22) {
+                    VStack(alignment:.leading,spacing:12) {
+                        Label("KENDY CINEMA  /  2.0",systemImage:"play.circle.fill").font(.caption.bold()).tracking(2).foregroundStyle(.orange)
+                        Text("Điện ảnh hiện đại").font(.largeTitle.bold())
+                        Text("Khám phá phim mới từ các nền tảng chính thức.").foregroundStyle(.secondary)
+                        if let url = searchURL { Link(destination:url) { Label("Tìm phim trên JustWatch",systemImage:"magnifyingglass").frame(maxWidth:.infinity).padding(10) }.buttonStyle(.borderedProminent).tint(.orange) }
+                    }.padding(24).frame(maxWidth:.infinity,alignment:.leading).background(LinearGradient(colors:[.orange.opacity(0.25),.black],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:24))
+                    Picker("Khu vực",selection:$region) { Text("Châu Á").tag("Châu Á"); Text("Âu Mỹ").tag("Âu Mỹ"); Text("Tất cả").tag("Tất cả") }.pickerStyle(.segmented)
+                    Text("Nguồn xem chính thức").font(.title2.bold())
+                    ForEach(sources.filter { region == "Tất cả" || $0.asian == (region == "Châu Á") }) { source in
+                        if let url = URL(string:source.address) { Link(destination:url) {
+                            HStack(spacing:16) {
+                                Image(systemName:source.symbol).font(.title2).foregroundStyle(.orange).frame(width:58,height:58).background(.orange.opacity(0.12),in:RoundedRectangle(cornerRadius:15))
+                                VStack(alignment:.leading,spacing:5) { Text(source.name).font(.headline).foregroundStyle(.primary); Text(source.detail).font(.caption).foregroundStyle(.secondary) }
+                                Spacer(); Image(systemName:"arrow.up.right").font(.caption).foregroundStyle(.secondary)
+                            }.padding(14).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:18))
+                        }.buttonStyle(.plain) }
+                    }
+                    Text("Các nguồn có thể chứa phim trả phí hoặc giới hạn theo quốc gia. Liên kết mở trình phát chính thức; kho Phim mở vẫn phát trực tiếp trong ứng dụng.").font(.footnote).foregroundStyle(.secondary)
+                }.padding(20)
+            }.searchable(text:$query,prompt:"Nhập tên phim mới").background(Color(red:0.045,green:0.045,blue:0.06)).navigationBarTitleDisplayMode(.inline)
+        }
+    }
+    var searchURL: URL? {
+        var c = URLComponents(string:"https://www.justwatch.com/sk/vyhladavanie")
+        c?.queryItems = [URLQueryItem(name:"q",value:query)]
+        return query.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty ? URL(string:"https://www.justwatch.com/sk") : c?.url
     }
 }
