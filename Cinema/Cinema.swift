@@ -33,7 +33,7 @@ struct Film: Identifiable, Codable, Hashable {
         films = entries.compactMap { e in guard let url = URL(string:e.4) else { return nil }; return Film(id:e.0,title:e.1,description:e.2,poster:URL(string:e.3),video:url,credit:e.5) }
         do {
             var c = URLComponents(string:"https://commons.wikimedia.org/w/api.php")!
-            c.queryItems = ["action":"query","format":"json","generator":"search","gsrsearch":"filetype:video filemime:video/mp4","gsrnamespace":"6","gsrlimit":"30","prop":"imageinfo","iiprop":"url|extmetadata"].map { URLQueryItem(name:$0.key,value:$0.value) }
+            c.queryItems = ["action":"query","format":"json","generator":"search","gsrsearch":"filetype:video filemime:video/mp4 film","gsrnamespace":"6","gsrlimit":"50","prop":"imageinfo","iiprop":"url|extmetadata","iiurlwidth":"400"].map { URLQueryItem(name:$0.key,value:$0.value) }
             guard let url = c.url else { return }
             var request = URLRequest(url:url); request.setValue("KenDyCinema/1.1 (iOS open media player)", forHTTPHeaderField:"User-Agent")
             let (data, response) = try await URLSession.shared.data(for:request)
@@ -45,16 +45,18 @@ struct Film: Identifiable, Codable, Hashable {
                 let artist = (meta["Artist"]?["value"] as? String ?? "").replacingOccurrences(of:"<[^>]+>",with:"",options:.regularExpression)
                 guard !artist.isEmpty || license == "Public domain" || license == "CC0" else { continue }
                 let source = info["descriptionurl"] as? String ?? "https://commons.wikimedia.org/"
-                films.append(Film(id:id,title:title.replacingOccurrences(of:"File:",with:""),description:"Video mở từ Wikimedia Commons",poster:nil,video:video,credit:"\(artist) • \(license) • \(source)"))
+                films.append(Film(id:id,title:title.replacingOccurrences(of:"File:",with:""),description:"Video mở từ Wikimedia Commons",poster:(info["thumburl"] as? String).flatMap { URL(string:$0) },video:video,credit:"\(artist) • \(license) • \(source)"))
             }
             notice = "Nguồn mở • Nội dung phụ thuộc giấy phép và khu vực."
         } catch { films += cached.filter { old in !films.contains { $0.id == old.id } }; notice = "Không tải được Commons. Đang dùng danh mục đã lưu." }
         await loadArchive()
+        for old in cached where !films.contains(where: { $0.id == old.id }) { films.append(old) }
+        notice = films.count > 2 ? "\(films.count) nội dung • Nguồn mở" : "Chưa tìm được phim từ API. Kéo xuống để thử lại."
     }
     func loadArchive() async {
         do {
             var c = URLComponents(string: "https://archive.org/advancedsearch.php")!
-            c.queryItems = [URLQueryItem(name:"q",value:"collection:feature_films AND mediatype:movies AND (licenseurl:https\\://creativecommons.org/publicdomain/zero/1.0/* OR licenseurl:https\\://creativecommons.org/publicdomain/mark/1.0/*)"), URLQueryItem(name:"fl[]",value:"identifier"), URLQueryItem(name:"rows",value:"15"), URLQueryItem(name:"output",value:"json")]
+            c.queryItems = [URLQueryItem(name:"q",value:"collection:feature_films AND mediatype:movies AND (licenseurl:*publicdomain* OR licenseurl:*creativecommons*)"), URLQueryItem(name:"fl[]",value:"identifier"), URLQueryItem(name:"rows",value:"60"), URLQueryItem(name:"output",value:"json")]
             let (data, _) = try await URLSession.shared.data(from:c.url!)
             let root = try JSONSerialization.jsonObject(with:data) as? [String:Any]
             let docs = (root?["response"] as? [String:Any])?["docs"] as? [[String:Any]] ?? []
@@ -89,8 +91,8 @@ struct Home: View {
             catalog.tabItem { Label("Khám phá",systemImage:"play.rectangle.fill") }.tag(0)
             catalog.tabItem { Label("Yêu thích",systemImage:"heart.fill") }.tag(1)
             catalog.tabItem { Label("Đang xem",systemImage:"clock") }.tag(3)
-            NavigationStack { Form { Section("Nguồn phim") { Link("Internet Archive",destination:URL(string:"https://archive.org/details/feature_films")!); Link("WikiFlix",destination:URL(string:"https://wikiflix.toolforge.org/")!); Link("Wikimedia Commons",destination:URL(string:"https://commons.wikimedia.org/")!) }; Section("Ứng dụng") { Text("KenDy Cinema 1.1 • Không phải dịch vụ Netflix. Chỉ sử dụng nguồn được cấp phép.") } }.navigationTitle("Cài đặt") }.tabItem { Label("Thông tin",systemImage:"gearshape") }.tag(2)
-        }.tint(.orange).task { if library.films.isEmpty { await library.load() } }.sheet(item:$selected) { FilmDetail(film:$0) }
+            NavigationStack { Form { Section("Nguồn phim") { Link("Internet Archive",destination:URL(string:"https://archive.org/details/feature_films")!); Link("WikiFlix – Kho phim đầy đủ",destination:URL(string:"https://wikiflix.toolforge.org/")!); Link("Wikimedia Commons",destination:URL(string:"https://commons.wikimedia.org/")!) }; Section("Ứng dụng") { Text("KenDy Cinema 1.2 • Không phải dịch vụ Netflix. Chỉ sử dụng nguồn được cấp phép.") } }.navigationTitle("Cài đặt") }.tabItem { Label("Thông tin",systemImage:"gearshape") }.tag(2)
+        }.tint(.orange).task { await library.load() }.sheet(item:$selected) { FilmDetail(film:$0) }
     }
     var catalog: some View {
         NavigationStack {
@@ -99,6 +101,7 @@ struct Home: View {
                     Text("KEN DY / CINEMA").font(.system(size:12,weight:.heavy,design:.monospaced)).tracking(4).foregroundStyle(.orange)
                     Text(tab == 1 ? "Phim của bạn" : tab == 3 ? "Xem tiếp" : "Thế giới điện ảnh").font(.largeTitle.bold())
                     if library.loading { ProgressView("Đang tải nguồn phim…") }
+                    if tab == 0 { HStack { Text("\(library.films.count) nội dung").font(.headline); Spacer(); Button { Task { await library.load() } } label: { Label("Cập nhật",systemImage:"arrow.clockwise") }.disabled(library.loading) } }
                     if !library.notice.isEmpty { Text(library.notice).font(.caption).foregroundStyle(.secondary) }
                     if filtered.isEmpty && !library.loading { ContentUnavailableView("Chưa có nội dung",systemImage:"film") }
                     LazyVGrid(columns:[GridItem(.adaptive(minimum:150),spacing:14)],spacing:20) {
